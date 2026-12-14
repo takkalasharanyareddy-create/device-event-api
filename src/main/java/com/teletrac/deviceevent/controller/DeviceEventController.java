@@ -119,7 +119,7 @@ public class DeviceEventController {
         return ResponseEntity.badRequest().build();
     }
 
-    @GetMapping()
+    @GetMapping
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Events returned",
                     content = @Content(mediaType = "application/json",

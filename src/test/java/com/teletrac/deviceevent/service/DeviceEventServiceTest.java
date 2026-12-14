@@ -28,7 +28,7 @@ class DeviceEventServiceTest {
         DeviceEventRepository repository = mock(DeviceEventRepository.class);
         when(repository.save(org.mockito.ArgumentMatchers.any(DeviceEvent.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        DeviceEventService service = new DeviceEventService(repository);
+        DeviceEventService service = new DeviceEventServiceImpl(repository);
 
         DeviceEventRequest request = new DeviceEventRequest(
                 "xxx",
@@ -69,7 +69,7 @@ class DeviceEventServiceTest {
                 request.recordType(),
                 request.eventDateTime()
         )).thenReturn(true);
-        DeviceEventService service = new DeviceEventService(repository);
+        DeviceEventService service = new DeviceEventServiceImpl(repository);
 
         assertThrows(DuplicateDeviceEventException.class, () -> service.create(request));
 
@@ -100,7 +100,7 @@ class DeviceEventServiceTest {
                 request.eventDateTime()
         )).thenReturn(Optional.of(event));
         when(repository.save(event)).thenReturn(event);
-        DeviceEventService service = new DeviceEventService(repository);
+        DeviceEventService service = new DeviceEventServiceImpl(repository);
 
         DeviceEvent result = service.update(request);
 
@@ -134,7 +134,7 @@ class DeviceEventServiceTest {
                 request.recordType(),
                 request.eventDateTime()
         )).thenReturn(Optional.empty());
-        DeviceEventService service = new DeviceEventService(repository);
+        DeviceEventService service = new DeviceEventServiceImpl(repository);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
