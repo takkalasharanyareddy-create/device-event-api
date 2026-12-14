@@ -1,0 +1,27 @@
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <property name="REQUEST_AUDIT_LOG_DIR" value="${REQUEST_AUDIT_LOG_DIR:-logs}"/>
+
+    <appender name="REQUEST_AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${REQUEST_AUDIT_LOG_DIR}/request-audit.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${REQUEST_AUDIT_LOG_DIR}/request-audit.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level requestId=%X{requestId} %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <logger name="REQUEST_AUDIT" level="INFO" additivity="false">
+        <appender-ref ref="REQUEST_AUDIT_FILE"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>
