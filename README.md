@@ -4,52 +4,97 @@ Spring Boot REST API for validating, authorizing, persisting, and auditing devic
 
 ## Run locally
 
-Requires Java 21 and Maven. The default profile uses an in-memory H2 database. The database and tables are recreated on every app start, so data does not persist after shutdown.
+Requires Java 21 and Maven. The default profile uses an in-memory H2 database, and the database is recreated on each application start.
 
 ```bash
-mvn spring-boot:run
+export DEVICE_API_TOKEN='replace-with-a-long-device-token'
+export FLEET_SERVICE_API_TOKEN='replace-with-a-long-fleet-token'
+export H2_PASSWORD='replace-with-a-long-h2-password'
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-The demo has two caller identities, each mapped to its own bearer token:
+The app has two caller identities:
 
-- `device-client`: token from `DEVICE_API_TOKEN` (default `my-secret-token`)
-- `fleet-service`: token from `FLEET_SERVICE_API_TOKEN` (default `fleet-service-token`)
+- `device-client`: bearer token from `DEVICE_API_TOKEN`
+- `fleet-service`: bearer token from `FLEET_SERVICE_API_TOKEN`
 
-Supply the corresponding token in the `Authorization: Bearer <token>` header. These defaults are for local demonstration only; configure secret values through environment variables outside the POC.
+Both tokens must be set, not blank, and at least 16 characters. The application refuses to start if either token is missing or invalid.
+
+For production:
+
+```bash
+export PROD_DEVICE_API_TOKEN='replace-with-a-long-device-token'
+export PROD_FLEET_SERVICE_API_TOKEN='replace-with-a-long-fleet-token'
+mvn spring-boot:run -Dspring-boot.run.profiles=prod
+```
+
+H2 credentials use `H2_USERNAME` and `H2_PASSWORD`. `H2_USERNAME` defaults to `sa`; `H2_PASSWORD` must be supplied.
 
 ## Endpoint behavior
 
-Every supported POST and PUT request requires the six payload fields shown in the example below and a valid bearer token.
-`RecordType` is limited to 50 characters, `DeviceId` to 64 characters, and `FieldB` to 255 characters. `FieldC` accepts up to 13 integer digits and 6 decimal places, matching its database precision. `FieldA` must be a 32-bit integer.
-If request validation fails, the API returns `400 Bad Request` with a field-to-message `errors` object, for example: `{"status":400,"message":"Validation failed","errors":{"recordType":"RecordType is mandatory"}}`. Invalid `EventDateTime` values return a `400` response identifying `eventDateTime`; use an ISO-8601 value such as `2014-05-12T05:09:48Z`.
-POST requests are deduplicated by the combination of `DeviceId`, `RecordType`, and `EventDateTime`. A repeated combination returns `409 Conflict` and does not create another record. A matching database unique constraint also protects the combination. The response includes `{"status":409,"message":"Device event already exists for DeviceId: 357370040159770","error":"Duplicate device event"}`.
-Unexpected application errors return `500 Internal Server Error` with `{"status":500,"message":"An unexpected error occurred"}`. The exception details are logged server-side and are not exposed in the response.
+Supported POST and PUT requests require the six payload fields shown below and a valid bearer token.
 
-- `POST /api/device-events/nocontent`: saves the event, returns `204 No Content`.
-- `POST /api/device-events/echo`: saves the event, returns the submitted JSON with `200 OK`.
-- `POST /api/device-events/device`: saves the event, returns only `DeviceId` with `200 OK`.
+Request bodies for POST, PUT, and PATCH operations are limited to 4096 bytes. Oversized requests return `413 Payload Too Large`.
+
+- `RecordType` is limited to 50 characters.
+- `DeviceId` is limited to 64 characters.
+- `FieldB` is limited to 255 characters.
+- `FieldC` accepts up to 13 integer digits and 6 decimal places.
+- `FieldA` must be a 32-bit integer.
+- `EventDateTime` must be an ISO-8601 value such as `2014-05-12T05:09:48Z`.
+
+Request validation failures return `400 Bad Request`.
+
+POST requests are deduplicated by `DeviceId`, `RecordType`, and `EventDateTime`. A repeated combination returns `409 Conflict`; the database unique constraint also protects this combination. The conflict response includes:
+
+```json
+{
+  "status": 409,
+  "message": "Device event already exists for DeviceId: 357370040159770",
+  "error": "Duplicate device event"
+}
+```
+
+Unexpected application errors return `500 Internal Server Error` without exposing exception details.
+
+- `POST /api/device-events/nocontent`: saves the event and returns `204 No Content`.
+- `POST /api/device-events/echo`: saves the event and returns the submitted JSON with `200 OK`.
+- `POST /api/device-events/device`: saves the event and returns only `DeviceId` with `200 OK`.
 - Other POST paths return `400 Bad Request`.
-- `GET /api/device-events` reads all events.
-- `PUT /api/device-events` locates an event by `DeviceId`, `RecordType`, and `EventDateTime`, then updates only `FieldA`, `FieldB`, and `FieldC`. It returns the updated event with `200 OK`, or `404 Not Found` if no event matches.
+- `GET /api/device-events`: reads a paginated page of events. It accepts `page` and `size` query parameters, defaults to 20 rows per page, sorts by `id`, and caps `size` at 100.
+- `PUT /api/device-events`: updates `FieldA`, `FieldB`, and `FieldC` for a matching device event, returning `200 OK`, or `404 Not Found` if no event matches.
 
 ## API documentation
 
-With the application running, open Swagger UI at `http://localhost:8080/swagger-ui/index.html`. The OpenAPI document is available at `http://localhost:8080/v3/api-docs`.
-The documentation routes are public, but API operations still require a bearer token. In Swagger UI, select **Authorize** and enter the token value without the `Bearer ` prefix.
+With the application running, open Swagger UI at `http://localhost:8080/swagger-ui/index.html`. The OpenAPI document is at `http://localhost:8080/v3/api-docs`.
 
-The H2 console is available at `http://localhost:8080/h2-console`. Connect with JDBC URL `jdbc:h2:mem:device_db`, username `sa`, and an empty password.
+Swagger and OpenAPI routes are public. API operations require a bearer token. In Swagger UI, select **Authorize** and enter the token value without the `Bearer ` prefix.
 
-Spring Data JPA auditing fills `CreatedBy` and `CreatedDate` when an event is created, and `ModifiedBy` and `ModifiedDate` when it is updated. These values come from the identity associated with the bearer token.
+## H2 console
 
-HTTP request auditing is separate from entity auditing. `RequestAuditFilter` writes a `REQUEST_RECEIVED` and a `REQUEST_COMPLETED` entry for each request to `logs/request-audit.log`, correlated by a generated request ID. Completion entries include the authenticated user, method, path, status, duration, request body, and response body. HTTP error responses include the response body as the failure reason. Unexpected MVC exceptions are logged with their stack trace by `GlobalExceptionHandler`; the request audit entry records the resulting 500 response. The request ID is also returned in the `X-Request-ID` response header.
+The H2 console is available only with the `dev` profile at `http://localhost:8080/h2-console`.
 
-Logs roll daily and when they reach 10 MB, with 30 days retained. Set `REQUEST_AUDIT_LOG_DIR` to change the log directory. Request and response bodies are currently logged for every outcome without redaction or an application-level per-body size cap. They may contain sensitive data, and large bodies can increase memory and disk usage. Authorization headers are not logged.
+Connect using:
+
+- JDBC URL: `jdbc:h2:mem:device_db`
+- Username: `H2_USERNAME`, defaulting to `sa`
+- Password: `H2_PASSWORD`
+
+The H2 console is disabled in the default and `prod` profiles.
+
+## Auditing
+
+Spring Data JPA auditing sets `CreatedBy` and `CreatedDate` when an event is created, and `ModifiedBy` and `ModifiedDate` when it is updated. These values come from the authenticated bearer token.
+
+`RequestAuditFilter` writes `REQUEST_RECEIVED` and `REQUEST_COMPLETED` entries to `logs/request-audit.log`, correlated by `X-Request-ID`. Successful completion entries contain metadata only: authenticated user, method, path, status, duration, and outcome. Failed entries additionally include the available `DeviceId` and a sanitized error message (maximum 512 characters). The `DeviceId` is extracted only after authorization; unauthenticated request bodies are not read. Authorization headers and full request/response payloads are never logged.
+
+Logs roll daily and at 10 MB, with 30 days retained. Set `REQUEST_AUDIT_LOG_DIR` to change the log directory.
 
 ## curl demo
 
 ```bash
 curl -i -X POST http://localhost:8080/api/device-events/echo \
-  -H 'Authorization: Bearer my-secret-token' \
+  -H "Authorization: Bearer $DEVICE_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
     "RecordType": "xxx",
@@ -61,22 +106,22 @@ curl -i -X POST http://localhost:8080/api/device-events/echo \
   }'
 
 curl -i -X POST http://localhost:8080/api/device-events/device \
-  -H 'Authorization: Bearer my-secret-token' \
+  -H "Authorization: Bearer $DEVICE_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"RecordType":"xxx","DeviceId":"357370040159770","EventDateTime":"2014-05-12T05:09:48Z","FieldA":68,"FieldB":"xxx","FieldC":123.45}'
 
 curl -i -X POST http://localhost:8080/api/device-events/nocontent \
-  -H 'Authorization: Bearer my-secret-token' \
+  -H "Authorization: Bearer $DEVICE_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"RecordType":"xxx","DeviceId":"357370040159770","EventDateTime":"2014-05-12T05:09:48Z","FieldA":68,"FieldB":"xxx","FieldC":123.45}'
 
 curl -i http://localhost:8080/api/device-events \
-  -H 'Authorization: Bearer my-secret-token'
+  -H "Authorization: Bearer $DEVICE_API_TOKEN"
 
 curl -i -X PUT http://localhost:8080/api/device-events \
-  -H 'Authorization: Bearer my-secret-token' \
+  -H "Authorization: Bearer $DEVICE_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"RecordType":"xxx","DeviceId":"357370040159770","EventDateTime":"2014-05-12T05:09:48Z","FieldA":69,"FieldB":"updated","FieldC":456.78}'
 ```
 
-Run tests with `mvn test`. Controller tests mock the service and exclude database auto-configuration, so tests do not connect to a database.
+Run tests with `mvn test`.
