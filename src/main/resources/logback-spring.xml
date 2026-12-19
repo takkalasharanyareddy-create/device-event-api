@@ -19,6 +19,7 @@
 
     <logger name="REQUEST_AUDIT" level="INFO" additivity="false">
         <appender-ref ref="REQUEST_AUDIT_FILE"/>
+        <appender-ref ref="CONSOLE"/>
     </logger>
 
     <root level="INFO">

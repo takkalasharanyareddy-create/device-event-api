@@ -4,6 +4,10 @@ import com.sharanya.devices.dto.DeviceEventRequest;
 import com.sharanya.devices.entity.DeviceEvent;
 import com.sharanya.devices.exception.DuplicateDeviceEventException;
 import com.sharanya.devices.repository.DeviceEventRepository;
+import com.sharanya.devices.entity.DeviceEventOutbox;
+import com.sharanya.devices.repository.DeviceEventOutboxRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -11,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 
 @Service
@@ -18,9 +23,24 @@ import org.springframework.web.server.ResponseStatusException;
 public class DeviceEventServiceImpl implements DeviceEventService {
 
     private final DeviceEventRepository repository;
+    private final DeviceEventOutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
+
+    @Autowired
+    public DeviceEventServiceImpl(
+            DeviceEventRepository repository,
+            DeviceEventOutboxRepository outboxRepository,
+            ObjectMapper objectMapper
+    ) {
+        this.repository = repository;
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
+    }
 
     public DeviceEventServiceImpl(DeviceEventRepository repository) {
         this.repository = repository;
+        this.outboxRepository = null;
+        this.objectMapper = null;
     }
 
     @Override
@@ -37,7 +57,22 @@ public class DeviceEventServiceImpl implements DeviceEventService {
             );
         }
         try {
-            return repository.saveAndFlush(toEntity(request));
+            DeviceEvent event = repository.saveAndFlush(toEntity(request));
+            if (outboxRepository != null && objectMapper != null) {
+                try {
+                String payload = objectMapper.writeValueAsString(event);
+                outboxRepository.save(new DeviceEventOutbox(
+                        "DeviceEventCreated",
+                        payload
+                ));
+                } catch (JsonProcessingException exception) {
+                    throw new IllegalStateException(
+                            "Could not serialize device event for the outbox",
+                            exception
+                    );
+                }
+            }
+            return event;
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateDeviceEventException(
                     "Device event already exists for DeviceId: "

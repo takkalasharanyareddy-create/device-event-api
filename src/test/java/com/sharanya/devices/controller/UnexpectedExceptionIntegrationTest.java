@@ -10,6 +10,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import com.sharanya.devices.repository.DeviceEventOutboxRepository;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -37,6 +39,12 @@ class UnexpectedExceptionIntegrationTest {
 
     @MockitoBean
     private JpaMetamodelMappingContext jpaMetamodelMappingContext;
+
+    @MockitoBean
+    private DeviceEventOutboxRepository outboxRepository;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     @Test
     void databaseFailuresReturnGeneric500WithoutExposingExceptionDetails() throws Exception {

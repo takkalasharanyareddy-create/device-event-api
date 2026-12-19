@@ -18,6 +18,8 @@ import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import com.sharanya.devices.repository.DeviceEventOutboxRepository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -65,6 +67,12 @@ class DeviceEventControllerTest {
 
     @MockitoBean
     private JpaMetamodelMappingContext jpaMetamodelMappingContext;
+
+    @MockitoBean
+    private DeviceEventOutboxRepository outboxRepository;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     @Test
     void swaggerUiAndOpenApiDocsArePublicAndDocumentBearerAuthentication() throws Exception {

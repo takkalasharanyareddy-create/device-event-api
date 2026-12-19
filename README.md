@@ -86,7 +86,7 @@ The H2 console is disabled in the default and `prod` profiles.
 
 Spring Data JPA auditing sets `CreatedBy` and `CreatedDate` when an event is created, and `ModifiedBy` and `ModifiedDate` when it is updated. These values come from the authenticated bearer token.
 
-`RequestAuditFilter` writes `REQUEST_RECEIVED` and `REQUEST_COMPLETED` entries to `logs/request-audit.log`, correlated by `X-Request-ID`. Successful completion entries contain metadata only: authenticated user, method, path, status, duration, and outcome. Failed entries additionally include the available `DeviceId` and a sanitized error message (maximum 512 characters). The `DeviceId` is extracted only after authorization; unauthenticated request bodies are not read. Authorization headers and full request/response payloads are never logged.
+`RequestAuditFilter` writes `REQUEST_RECEIVED` and `REQUEST_COMPLETED` entries to the application terminal and `logs/request-audit.log`, correlated by `X-Request-ID`. Successful completion entries contain metadata only: authenticated user, method, path, status, duration, and outcome. Failed entries additionally include the available `DeviceId` and a sanitized error message (maximum 512 characters). The `DeviceId` is extracted only after authorization; unauthenticated request bodies are not read. Authorization headers and full request/response payloads are never logged.
 
 Logs roll daily and at 10 MB, with 30 days retained. Set `REQUEST_AUDIT_LOG_DIR` to change the log directory.
 
@@ -125,3 +125,31 @@ curl -i -X PUT http://localhost:8080/api/device-events \
 ```
 
 Run tests with `mvn test`.
+
+## RabbitMQ event publishing
+
+Start RabbitMQ:
+
+```bash
+docker compose up -d
+```
+
+RabbitMQ management UI: `http://localhost:15672` (`guest` / `guest`)
+
+Start the API and listener in separate terminals:
+
+```bash
+export DEVICE_API_TOKEN='replace-with-a-long-device-token'
+export FLEET_SERVICE_API_TOKEN='replace-with-a-long-fleet-token'
+mvn spring-boot:run
+```
+
+```bash
+cd ../device-event-listener
+mvn spring-boot:run
+```
+
+POST an event to `/api/device-events/echo`. The API stores the event and a durable outbox
+record, then the outbox publisher sends `DeviceEventCreated` payloads to
+`device-events.exchange` using routing key `device.event.created`. The listener logs each
+received payload and does not change or persist it.
