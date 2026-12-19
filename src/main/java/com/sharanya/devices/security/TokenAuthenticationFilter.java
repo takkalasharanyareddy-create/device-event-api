@@ -59,7 +59,6 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
 
             String receivedToken =
                     authorizationHeader.substring(7);
-
             String username = findUsername(receivedToken);
             if (username != null) {
 
